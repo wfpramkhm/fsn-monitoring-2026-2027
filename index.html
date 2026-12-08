@@ -3,117 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cambodia Household Food Security Monitor</title>
-<meta name="description" content="Joint FSN Risk Monitoring, Section 5 household indicators, Cambodia">
+<title>Overview, Cambodia Food Security Monitor</title>
+<meta name="description" content="Joint FSN Risk Monitoring, Cambodia: climate, agriculture, prices, markets and households">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
 <div class="viz-root">
-  <header class="top">
-    <div class="wrap top-in">
+  <header class="top" id="top"></header>
+  <main class="wrap">
+    <div class="page-head">
       <div>
-        <div class="eyebrow">Joint FSN Risk Monitoring, Section 5</div>
-        <h1>Cambodia Household Food Security Monitor</h1>
+        <div class="eyebrow">Overview</div>
+        <h1>Food security risk in Cambodia, month by month</h1>
+        <p class="lede">Five monitoring sections from climate to households. Levels follow the Joint FSN indicator bands; the analysts' level replaces the suggested level where the team set one.</p>
       </div>
-      <div class="top-tools">
-        <div class="rounds" id="rounds" role="tablist" aria-label="Survey round"></div>
-        <button type="button" class="ghost" id="themeBtn" title="Switch theme">Theme: Auto</button>
-        <button type="button" class="ghost" id="printBtn" title="Print or save as PDF">Print</button>
+      <div class="page-tools">
+        <label class="field">Issue <select id="issueSel"></select></label>
+        <label class="chk"><input type="checkbox" id="simChk"> Show simulated placeholders</label>
+        <button type="button" class="ghost" id="printBtn">Print</button>
       </div>
     </div>
-  </header>
+    <div class="banner" id="simBanner" hidden></div>
 
-  <main class="wrap">
-    <section class="meta" id="meta"></section>
-
-    <section class="hero">
-      <div class="card hero-status">
-        <h2>Where households stand this round</h2>
-        <p class="note" id="heroNote"></p>
-        <div id="statusMix"></div>
-        <div class="status-key" id="statusKey"></div>
-        <p class="headline" id="headline"></p>
-      </div>
-      <div class="card hero-top">
-        <h2>Most severe</h2>
-        <div id="topList"></div>
-      </div>
-      <div class="card hero-hot">
-        <h2>Impact hotspots (IM6)</h2>
-        <p class="note">Ecozones where food consumption (5.4a) or food-based coping (5.9a) is at Alert or worse.</p>
-        <div id="hotList"></div>
-      </div>
-    </section>
-
-    <section class="board" id="board" aria-label="Indicator status board"></section>
-
-    <section class="card detail" id="detail" aria-live="polite">
-      <div class="detail-head" id="detailHead"></div>
-      <div class="detail-grid">
-        <div class="detail-left">
-          <div id="gauge"></div>
-          <h3>Related measures</h3>
-          <div id="context"></div>
-          <details class="method" id="method"></details>
-        </div>
-        <div class="detail-right">
-          <div class="chart-head">
-            <h3 id="trendTitle">Trend</h3>
-            <label class="chk"><input type="checkbox" id="showZones"> Show ecozones</label>
-          </div>
-          <div class="legend" id="trendLegend"></div>
-          <div id="trend"></div>
-          <div class="chart-head">
-            <h3>Who is most affected</h3>
-            <select id="dimSel" aria-label="Breakdown"></select>
-          </div>
-          <p class="note" id="dimNote"></p>
-          <div id="breakdown"></div>
-        </div>
-      </div>
-      <div class="map-wrap">
-        <div class="chart-head">
-          <h3 id="mapTitle">By province</h3>
-          <div class="seg" id="mapMode"></div>
-        </div>
-        <div class="legend" id="mapLegend"></div>
-        <div id="map"></div>
-      </div>
-    </section>
+    <section class="stages" id="stages"></section>
 
     <section class="card">
-      <div class="chart-head">
-        <h2>Decision matrix: status by ecozone</h2>
-        <div class="seg" id="matrixMode"></div>
-      </div>
-      <p class="note">Each cell is the share of households for that indicator and area. Colour is the status band from the indicator template. Click a cell to open the indicator.</p>
-      <div class="scroll" id="matrix"></div>
+      <div class="chart-head"><h2>Sections over time</h2><div class="legend" id="stLegend"></div></div>
+      <p class="note">Highest national level in each section per issue, with the number of indicators at Alert or worse. Hatched = mostly simulated. Click a column to switch issue.</p>
+      <div class="scroll" id="stageTime"></div>
     </section>
 
     <section class="two">
       <div class="card">
-        <div class="chart-head">
-          <h2>Bulletin draft</h2>
-          <div class="btns"><button type="button" id="copyBtn">Copy text</button><button type="button" id="csvBtn">Download CSV</button></div>
-        </div>
-        <p class="note">Written automatically from this round's numbers. Check and edit before publishing.</p>
-        <div class="bulletin" id="bulletin"></div>
+        <div class="chart-head"><h2>Province hotspots (indicative)</h2><div class="seg" id="hotSeg"></div></div>
+        <p class="note">A province gets a hazard flag (HZ) or an impact flag (IM) when a flagged indicator is at Alert or worse there; zone values apply to all provinces in the zone. Hotspot = at least one of each. Simplified reading of the hotspot rules; the official classification is the team's.</p>
+        <div class="legend" id="hotLegend"></div>
+        <div id="hotMap"></div>
       </div>
       <div class="card">
-        <h2>Indicators from other sources</h2>
-        <p class="note">Not measured by the household survey. Add values to <code>data/external_indicators.csv</code> and rerun the pipeline.</p>
-        <div id="external"></div>
-        <h2 style="margin-top:20px">Data quality this round</h2>
-        <div id="qc"></div>
+        <h2>Hotspot provinces</h2>
+        <div id="hotList"></div>
+        <h2 style="margin-top:18px">Data completeness, this issue</h2>
+        <p class="note">National values per section: observed, simulated placeholder, or no value yet.</p>
+        <div id="complete"></div>
       </div>
+    </section>
+
+    <section class="card">
+      <h2>Key series</h2>
+      <p class="note">Twelve months of history drawn in the bulletin (sheet Series). Dashed = long-term or reference average. Hollow dots = estimated or simulated months.</p>
+      <div class="smalls" id="smalls"></div>
     </section>
 
     <footer id="foot"></footer>
   </main>
-  <div class="tip" id="tip" role="tooltip"></div>
 </div>
+<script src="data/monitor_data.js"></script>
 <script src="data/fsn_data.js"></script>
 <script src="data/boundaries.js"></script>
-<script src="assets/app.js"></script>
+<script src="data/settings.js"></script>
+<script src="assets/common.js"></script>
+<script src="assets/overview.js"></script>
 </body>
 </html>

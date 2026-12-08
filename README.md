@@ -1,35 +1,35 @@
-# Cambodia Household Food Security Monitor
+# Cambodia Food Security Monitor
 
-Interactive dashboard for Section 5 (household indicators) of the Joint FSN Risk Monitoring, Cambodia.
-Static site: no server, no build step, no external libraries. Open `index.html` locally or publish with GitHub Pages.
+Interactive dashboard of the Joint FSN Risk Monitoring, Cambodia. Static site: no server, no build step, no external libraries.
+Open `index.html` locally or publish with GitHub Pages.
+
+## Pages
+| Page | Content | Data |
+|---|---|---|
+| `index.html` Overview | Status of the five sections, sections over time, province hotspots (indicative), data completeness, key series | `data/monitor_data.js`, `data/fsn_data.js` |
+| `section.html#s=1` to `#s=4` | Climate and water, Agriculture, Macro and prices, Food basket and markets: levels over time, analysts' decisions, indicator cards, detail with status bands, monthly history, province map, ranking and province levels over time | `data/monitor_data.js` (from the Indicators and Data Template: Data (long), Series, Upstream weekly) |
+| `households.html` | Section 5, calculated directly from the household phone survey | `data/fsn_data.js` |
+
+Levels: the analysts' level (Data (long) column T) where set, otherwise the suggested level (column S); the reason (column U) is shown with it.
+Values: column H as text, column I for charts and maps. Rows marked simulated are labelled everywhere and can be hidden with "Show simulated placeholders".
 
 ## Files
 | Path | What it is |
 |---|---|
-| `index.html` | The page |
-| `assets/app.js`, `assets/style.css` | Dashboard code and style |
-| `data/fsn_data.js` | All indicator values for all rounds. Rewritten by `fsn_pipeline.py` every round |
-| `data/boundaries.js` | Optional province boundaries (`--boundaries` in the pipeline). `null` = tile grid |
-| `data/external_indicators.csv` | Values not measured by the survey: 5.2a wage-to-food index, official FIES (Rasch) |
+| `assets/` | Page code and style (`common.js` is shared) |
+| `data/monitor_data.js` | Sections 1 to 4, rebuilt by `monitor.py` from the template |
+| `data/fsn_data.js` | Section 5, rebuilt by `fsn_pipeline.py` from the survey |
+| `data/boundaries.js` | Province boundaries (`--boundaries`); `null` = tile grid |
+| `data/external_indicators.csv` | Household-page values from other sources (5.2a, official FIES) |
 
-The data file holds aggregated indicators only (shares, confidence intervals, counts by group). No household records.
+The data files hold aggregated indicators only. No household records.
 
 ## Publish on GitHub Pages (once)
-1. Create a repository on GitHub, for example `fsn-dashboard` (private if your data rules require, Pages on private repos needs a paid plan or an organisation).
-2. Upload the contents of this folder (or `git push`).
-3. Repository Settings > Pages > Source: "Deploy from a branch", branch `main`, folder `/ (root)`. Save.
-4. The site appears at `https://<your-account>.github.io/fsn-dashboard/` after about a minute.
+1. Create a repository, for example `fsn-dashboard`, and upload this folder (or `git push`).
+2. Settings > Pages > Deploy from a branch: `main`, folder `/ (root)`.
+3. The site appears at `https://<account>.github.io/fsn-dashboard/`.
 
-## Every round
-Run the pipeline with `--site` pointing to your local clone of the repository, then commit and push:
-```
-python fsn_pipeline.py DATA.xlsx --plan FSN-HH_Survey_Tabulation_Plan.xlsx --out output --site path/to/fsn-dashboard
-cd path/to/fsn-dashboard
-git add -A
-git commit -m "Round R2"
-git push
-```
-`publish_to_github.bat` in the pipeline folder does all of this in one double-click.
-
-## Sharing a view
-The address keeps the round, indicator and breakdown, for example `index.html#r=R1&i=5.9a&d=IDPoor`. Copy it from the address bar.
+## Updating
+- New template (monthly): drag it onto `update_dashboard.bat` (Mac: `./update_dashboard.sh TEMPLATE.xlsx`).
+- New survey round: drag the dataset onto `publish_to_github.bat`.
+Both push to the repository if it is cloned next to the pipeline folder as `fsn-dashboard`.

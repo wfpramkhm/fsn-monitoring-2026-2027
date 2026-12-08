@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cambodia Food Security Monitor</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="viz-root">
+  <header class="top" id="top"></header>
+  <main class="wrap">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow" id="secEyebrow"></div>
+        <h1 id="secTitle"></h1>
+        <p class="lede" id="secSub"></p>
+      </div>
+      <div class="page-tools">
+        <label class="field">Issue <select id="issueSel"></select></label>
+        <label class="chk"><input type="checkbox" id="simChk"> Show simulated placeholders</label>
+        <button type="button" class="ghost" id="printBtn">Print</button>
+      </div>
+    </div>
+    <div class="banner" id="simBanner" hidden></div>
+
+    <section class="hero">
+      <div class="card hero-status">
+        <h2 id="mixTitle">Levels this issue</h2>
+        <p class="note" id="mixNote"></p>
+        <div id="mix"></div>
+        <div class="status-key" id="mixKey"></div>
+        <p class="headline" id="headline"></p>
+      </div>
+      <div class="card">
+        <h2>Analysts' decisions</h2>
+        <p class="note">Rows where the team set the level (column T) instead of the suggested level (column S).</p>
+        <div id="decisions"></div>
+      </div>
+      <div class="card">
+        <h2>Provinces at Alert or worse</h2>
+        <p class="note">Indicators with province rows in this issue.</p>
+        <div id="provSummary"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="chart-head">
+        <h2>Levels over time</h2>
+        <div class="legend" id="tlLegend"></div>
+      </div>
+      <p class="note">One row per indicator, one column per monthly issue (national value). Hatched = simulated placeholder; dot = level set by the analysts. Click a cell to open it.</p>
+      <div class="scroll" id="timeline"></div>
+    </section>
+
+    <section id="board"></section>
+
+    <section class="card detail" id="detail" aria-live="polite">
+      <div class="detail-head" id="dHead"></div>
+      <div class="detail-grid">
+        <div class="detail-left">
+          <div id="dLevel"></div>
+          <dl class="facts" id="dFacts"></dl>
+          <details class="method" id="dMethod"></details>
+        </div>
+        <div class="detail-right">
+          <div class="chart-head"><h3 id="cIssueTitle">Issue by issue</h3></div>
+          <div class="legend" id="cIssueLegend"></div>
+          <div id="cIssue"></div>
+          <div id="cIssue2wrap"></div>
+          <div id="cSeriesWrap"></div>
+          <div id="cWeeklyWrap"></div>
+        </div>
+      </div>
+      <div class="map-wrap" id="provWrap"></div>
+    </section>
+
+    <footer id="foot"></footer>
+  </main>
+</div>
+<script src="data/monitor_data.js"></script>
+<script src="data/boundaries.js"></script>
+<script src="data/settings.js"></script>
+<script src="assets/common.js"></script>
+<script src="assets/section.js"></script>
+</body>
+</html>
