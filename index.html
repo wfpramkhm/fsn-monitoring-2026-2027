@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview, Cambodia Food Security Monitor</title>
+<meta name="description" content="Joint FSN Risk Monitoring, Cambodia: climate, agriculture, prices, markets and households">
+<link rel="stylesheet" href="assets/style.css?v=20261208214138">
+</head>
+<body>
+<div class="viz-root">
+  <header class="top" id="top"></header>
+  <main class="wrap">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">Overview</div>
+        <h1>Food security risk in Cambodia, month by month</h1>
+        <p class="lede">Five monitoring sections from climate to households. Levels follow the Joint FSN indicator bands; the analysts' level replaces the suggested level where the team set one.</p>
+      </div>
+      <div class="page-tools">
+        <label class="field">Issue <select id="issueSel"></select></label>
+        <label class="chk"><input type="checkbox" id="simChk"> Show simulated placeholders</label>
+        <button type="button" class="ghost" id="printBtn">Print</button>
+      </div>
+    </div>
+    <div class="banner" id="simBanner" hidden></div>
+
+    <section class="stages" id="stages"></section>
+
+    <section class="card">
+      <div class="chart-head"><h2>Sections over time</h2><div class="legend" id="stLegend"></div></div>
+      <p class="note">Highest national level in each section per issue, with the number of indicators at Alert or worse. Hatched = mostly simulated. Click a column to switch issue.</p>
+      <div class="scroll" id="stageTime"></div>
+    </section>
+
+    <section class="two">
+      <div class="card">
+        <div class="chart-head"><h2>Province hotspots (indicative)</h2><div class="seg" id="hotSeg"></div></div>
+        <p class="note">A province gets a hazard flag (HZ) or an impact flag (IM) when a flagged indicator is at Alert or worse there; zone values apply to all provinces in the zone. Hotspot = at least one of each. Simplified reading of the hotspot rules; the official classification is the team's.</p>
+        <div class="legend" id="hotLegend"></div>
+        <div id="hotMap"></div>
+      </div>
+      <div class="card">
+        <h2>Hotspot provinces</h2>
+        <div id="hotList"></div>
+        <h2 style="margin-top:18px">Data completeness, this issue</h2>
+        <p class="note">National values per section: observed, simulated placeholder, or no value yet.</p>
+        <div id="complete"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Key series</h2>
+      <p class="note">Twelve months of history drawn in the bulletin (sheet Series). Dashed = long-term or reference average. Hollow dots = estimated or simulated months.</p>
+      <div class="smalls" id="smalls"></div>
+    </section>
+
+    <footer id="foot"></footer>
+  </main>
+</div>
+<script src="data/monitor_data.js?v=20261208214138"></script>
+<script src="data/fsn_data.js?v=20261208214138"></script>
+<script src="data/boundaries.js?v=20261208214138"></script>
+<script src="data/settings.js?v=20261208214138"></script>
+<script src="assets/common.js?v=20261208214138"></script>
+<script src="assets/overview.js?v=20261208214138"></script>
+</body>
+</html>
