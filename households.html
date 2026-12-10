@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Households, Cambodia Food Security Monitor</title>
 <meta name="description" content="Joint FSN Risk Monitoring, Section 5 household indicators, Cambodia">
-<link rel="stylesheet" href="assets/style.css?v=20261208214138">
+<link rel="stylesheet" href="assets/style.css?v=20261210181438">
 </head>
 <body>
 <div class="viz-root">
@@ -71,7 +71,7 @@
       </div>
       <div class="map-wrap">
         <div class="chart-head">
-          <h3 id="mapTitle">By province</h3>
+          <h3 id="mapTitle">By ecozone</h3>
           <div class="seg" id="mapMode"></div>
         </div>
         <div class="legend" id="mapLegend"></div>
@@ -98,8 +98,8 @@
         <div class="bulletin" id="bulletin"></div>
       </div>
       <div class="card">
-        <h2>Indicators from other sources</h2>
-        <p class="note">Not measured by the household survey. Add values to <code>data/external_indicators.csv</code> and rerun the pipeline.</p>
+        <h2>Official FIES estimate</h2>
+        <p class="note">5.15a uses the FAO Rasch estimate from <code>fies_rasch.csv</code> when it is entered; otherwise the raw-score proxy.</p>
         <div id="external"></div>
         <h2 style="margin-top:20px">Data quality this round</h2>
         <div id="qc"></div>
@@ -110,12 +110,13 @@
   </main>
   <div class="tip" id="tip" role="tooltip"></div>
 </div>
-<script src="data/fsn_data.js?v=20261208214138"></script>
-<script src="data/monitor_data.js?v=20261208214138"></script>
-<script src="data/boundaries.js?v=20261208214138"></script>
-<script src="data/settings.js?v=20261208214138"></script>
-<script src="assets/common.js?v=20261208214138"></script>
+<script src="data/fsn_data.js?v=20261210181438"></script>
+<script src="data/monitor_data.js?v=20261210181438"></script>
+<script src="data/boundaries.js?v=20261210181438"></script>
+<script src="data/settings.js?v=20261210181438"></script>
+<script src="data/baseline.js?v=20261210181438"></script>
+<script src="assets/common.js?v=20261210181438"></script>
 <script>FSN.page("5");</script>
-<script src="assets/households.js?v=20261208214138"></script>
+<script src="assets/households.js?v=20261210181438"></script>
 </body>
 </html>

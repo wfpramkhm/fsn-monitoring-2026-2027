@@ -21,15 +21,17 @@
     if (!HH || !HH.info) return null;
     return Object.keys(HH.info).find(r => F.roundIssue(r) === i) || null;
   };
-  const surveyLevels = r => HH.indicators.filter(d => d.status && !d.external).map(d => {
+  // survey indicators from the round; 5.2a (not a survey indicator) from Data (long) of the same issue
+  const surveyLevels = (r, i) => HH.indicators.filter(d => d.status).map(d => {
+    if (d.external) { const x = nat(i, d.id); return { id: d.id, name: d.name, l: lv(x), sim: !!(x && x.sim) }; }
     const v = HH.values.find(x => x.r === r && x.m === d.id && x.dim === "National");
-    return { id: d.id, name: d.name, l: v ? v.st : null };
+    return { id: d.id, name: d.name, l: v ? v.st : null, sim: false };
   });
 
   function sectionLevels(sec, i) {
     if (sec === "5") {
       const r = surveyRound(i);
-      if (r) return { src: `survey round ${r}`, items: surveyLevels(r).map(x => ({ ...x, sim: false })) };
+      if (r) return { src: `survey round ${r}`, items: surveyLevels(r, i) };
     }
     return { src: "Data (long)", items: M.indicators.filter(d => d.section === sec).map(d => { const r = nat(i, d.id); return { id: d.id, name: d.name, l: lv(r), sim: !!(r && r.sim), has: !!(r && r.v !== null && r.v !== undefined) || !!(r && r.lab && r.lab !== "Context (no level)") }; }) };
   }

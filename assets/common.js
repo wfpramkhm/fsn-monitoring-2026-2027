@@ -186,7 +186,87 @@
     KH15: [1, 3, "Pursat"], KH05: [2, 3, "Kampong Speu"], KH12: [3, 3, "Phnom Penh"], KH14: [4, 3, "Prey Veng"], KH20: [5, 3, "Svay Rieng"],
     KH09: [1, 4, "Koh Kong"], KH07: [2, 4, "Kampot"], KH08: [3, 4, "Kandal"], KH21: [3, 5, "Takeo"], KH18: [1, 5, "Preah Sihanouk"], KH23: [2, 5, "Kep"],
   };
-  /* cells: { KHxx: {fill, ink, label, tip, hatch} } ; opt: {mode:'tile'|'geo', maxWidth, onClick(code)} */
+  // ---- label placement on real boundaries
+  function ringArea(r) { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return Math.abs(a / 2); }
+  function thin(r, max) { if (r.length <= max) return r; const k = Math.ceil(r.length / max), o = []; for (let i = 0; i < r.length; i += k) o.push(r[i]); return o; }
+  function inside(pt, rings) {   // even-odd over all rings (holes excluded)
+    let c = false;
+    for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      if ((r[i][1] > pt[1]) !== (r[j][1] > pt[1]) && pt[0] < ((r[j][0] - r[i][0]) * (pt[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+    }
+    return c;
+  }
+  function edgeDist(pt, rings) {
+    let m = Infinity;
+    for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [ax, ay] = r[j], [bx, by] = r[i], dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+      const t = l ? Math.max(0, Math.min(1, ((pt[0] - ax) * dx + (pt[1] - ay) * dy) / l)) : 0;
+      const ex = ax + t * dx - pt[0], ey = ay + t * dy - pt[1]; m = Math.min(m, ex * ex + ey * ey);
+    }
+    return Math.sqrt(m);
+  }
+  // visual centre: the point inside the largest part that is farthest from its edges (grid search, two refinements)
+  function visualCentre(polysScr) {
+    let best = null, area = 0;
+    for (const p of polysScr) { const a = ringArea(p[0]) - p.slice(1).reduce((s, r) => s + ringArea(r), 0); if (a > area) { area = a; best = p; } }
+    if (!best) return null;
+    const rings = best.map(r => thin(r, 260));
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    rings[0].forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+    let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = x1 - x0, h = y1 - y0, top = { p: [cx, cy], d: -1 };
+    for (let pass = 0; pass < 3; pass++) {
+      const n = 14;
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+        const pt = [cx - w / 2 + (w * i) / n, cy - h / 2 + (h * j) / n];
+        if (!inside(pt, rings)) continue;
+        const dd = edgeDist(pt, rings);
+        if (dd > top.d) top = { p: pt, d: dd };
+      }
+      cx = top.p[0]; cy = top.p[1]; w /= 4; h /= 4;
+    }
+    return top.d < 0 ? { p: [(x0 + x1) / 2, (y0 + y1) / 2], r: 0, area } : { p: top.p, r: top.d, area };
+  }
+  const SHORT_NAMES = { "Banteay Meanchey": "B. Meanchey", "Oddar Meanchey": "O. Meanchey", "Preah Sihanouk": "Sihanouk", "Ratanak Kiri": "Ratanakiri",
+    "Mondul Kiri": "Mondulkiri", "Kampong Chhnang": "K. Chhnang", "Kampong Speu": "K. Speu", "Kampong Thom": "K. Thom", "Kampong Cham": "K. Cham", "Tboung Khmum": "Tbong Khmum" };
+  function placeLabels(svg, items, W, H) {
+    const lay = items.map(it => {
+      const vc = visualCentre(it.scr); if (!vc) return null;
+      const name = SHORT_NAMES[TILES[it.code] ? TILES[it.code][2] : it.code] || (TILES[it.code] ? TILES[it.code][2] : it.code);
+      const fs = Math.max(9, Math.min(12, Math.sqrt(vc.area) / 11));
+      const val = it.c && it.c.label ? it.c.label : "";
+      const w = Math.max(name.length * fs * 0.56, val.length * (fs + 1) * 0.6) + 6, h = (val ? 2.25 : 1.2) * fs + 4;
+      return { ...it, vc, name, val, fs, w, h, fits: vc.r * 2 >= h * 1.1 && vc.r * 3.2 >= w };
+    }).filter(Boolean).sort((a, b) => b.vc.area - a.vc.area);
+    const placed = [];
+    const box = (x, y, l) => ({ x0: x - l.w / 2, x1: x + l.w / 2, y0: y - l.h / 2, y1: y + l.h / 2 });
+    const hit = b => b.x0 < 2 || b.x1 > W - 2 || b.y0 < 2 || b.y1 > H - 2 || placed.some(q => !(b.x1 < q.x0 || b.x0 > q.x1 || b.y1 < q.y0 || b.y0 > q.y1));
+    const g = el("g", { "pointer-events": "none", class: "maplabels" }, svg);
+    for (const l of lay) {
+      const [ax, ay] = l.vc.p;
+      let pos = null;
+      const tries = l.fits ? [[0, 0], [0, -l.h * 0.35], [0, l.h * 0.35]] : [];   // too small: always place outside with a leader
+      for (const k of [1, 1.6, 2.3, 3.1]) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) tries.push([dx * (l.w / 2 + 14) * k * 0.7, dy * (l.h / 2 + 10) * k * 0.8]);
+      for (const [dx, dy] of tries) { const b = box(ax + dx, ay + dy, l); if (!hit(b)) { pos = [ax + dx, ay + dy, b]; break; } }
+      if (!pos) pos = [ax, ay, box(ax, ay, l)];
+      placed.push(pos[2]);
+      const moved = !l.fits || Math.hypot(pos[0] - ax, pos[1] - ay) > 6;
+      const ink = moved ? "var(--text-primary)" : (l.c && l.c.fill ? (l.c.ink || "#ffffff") : "var(--text-secondary)");
+      const halo = moved ? "var(--surface-1)" : (l.c && l.c.fill ? l.c.fill : "var(--surface-1)");
+      if (moved) {
+        el("line", { x1: ax, y1: ay, x2: pos[0], y2: pos[1] + (pos[1] > ay ? -l.h / 2 : l.h / 2) * 0.9, stroke: "var(--text-secondary)", "stroke-width": 1 }, g);
+        el("circle", { cx: ax, cy: ay, r: 2, fill: "var(--text-primary)" }, g);
+      }
+      const ty = l.val ? pos[1] - l.fs * 0.25 : pos[1] + l.fs * 0.35;
+      const t1 = el("text", { x: pos[0], y: ty, "text-anchor": "middle", style: `fill:${ink};font-size:${l.fs}px;paint-order:stroke;stroke:${halo};stroke-width:2.6px;stroke-linejoin:round` }, g);
+      t1.textContent = l.name;
+      if (l.val) {
+        const t2 = el("text", { x: pos[0], y: ty + l.fs * 1.12, "text-anchor": "middle", class: "num", style: `fill:${ink};font-size:${l.fs + 1}px;font-weight:700;paint-order:stroke;stroke:${halo};stroke-width:2.6px;stroke-linejoin:round` }, g);
+        t2.textContent = l.val;
+      }
+    }
+  }
+
+  /* cells: { KHxx: {fill, ink, label, tip, hatch} } ; opt: {mode:'tile'|'geo', maxWidth, onClick(code), labels} */
   function provinceMap(host, cells, opt) {
     opt = opt || {};
     host.innerHTML = "";
@@ -213,14 +293,27 @@
       feats.forEach(f => polys(f).forEach(p => p.forEach(r => r.forEach(([a, b]) => { x0 = Math.min(x0, a * kx); x1 = Math.max(x1, a * kx); y0 = Math.min(y0, -b); y1 = Math.max(y1, -b); }))));
       const s = (W - 8) / (x1 - x0), H = (y1 - y0) * s + 8;
       svg.setAttribute("height", H);
+      const P = (a, b) => [(a * kx - x0) * s + 4, (-b - y0) * s + 4];
+      const lab = [];
       feats.forEach(f => {
         const code = pcOf(f), c = cells[code]; let d = "";
-        polys(f).forEach(p => p.forEach(r => { d += r.map(([a, b], i) => (i ? "L" : "M") + ((a * kx - x0) * s + 4).toFixed(1) + "," + ((-b - y0) * s + 4).toFixed(1)).join("") + "Z"; }));
+        const scr = polys(f).map(p => p.map(r => r.map(([a, b]) => P(a, b))));
+        scr.forEach(p => p.forEach(r => { d += r.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1)).join("") + "Z"; }));
         const g = el("g", { tabindex: 0 }, svg);
         el("path", { d, fill: c && c.fill ? c.fill : `url(#${pid})`, stroke: "var(--surface-1)", "stroke-width": 0.9, "fill-rule": "evenodd" }, g);
         if (c && c.hatch) el("path", { d, fill: `url(#${pid})`, opacity: 0.55, "pointer-events": "none" }, g);
-        bind(g, code, f.properties && (f.properties.ADM1_EN || f.properties.name));
+        bind(g, code, (f.properties && (f.properties.ADM1_EN || f.properties.Adm1_Name || f.properties.name)) || (TILES[code] ? TILES[code][2] : code));
+        if (opt.labels !== false && code) lab.push({ code, c, scr });
       });
+      if (opt.zoneBorders && GEO.zone_lines) {         // ecozone borders on top of the provinces
+        const zg = el("g", { "pointer-events": "none" }, svg);
+        for (const ln of GEO.zone_lines) {
+          const d = ln.map(([a, b], i) => { const [x, y] = P(a, b); return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join("");
+          el("path", { d, fill: "none", stroke: "var(--surface-1)", "stroke-width": 4.5, "stroke-linejoin": "round", "stroke-linecap": "round" }, zg);
+          el("path", { d, fill: "none", stroke: "var(--text-primary)", "stroke-width": 2.2, "stroke-linejoin": "round", "stroke-linecap": "round" }, zg);
+        }
+      }
+      placeLabels(svg, lab, W, H);
       return;
     }
     const cols = 6, gap = 5, cw = Math.min(124, (W - gap * (cols - 1)) / cols), ch = Math.round(cw * 0.6), H = 6 * ch + 5 * gap;
@@ -235,6 +328,18 @@
       const t1 = el("text", { x: x + 7, y: y + 15, style: `fill:${ink};font-size:${cw < 90 ? 9.5 : 10.5}px` }, g); t1.textContent = nmS;
       if (c && c.label) { const t2 = el("text", { x: x + 7, y: y + ch - 8, class: "num", style: `fill:${ink};font-size:${cw < 90 ? 12 : 14}px;font-weight:700` }, g); t2.textContent = c.label; }
       bind(g, code, nm);
+    }
+    if (opt.groups) {                                   // tile grid: dark bars between tiles of different ecozones
+      const at = {}; for (const [code, [cx, cy]] of Object.entries(TILES)) at[cx + "," + cy] = code;
+      for (const [code, [cx, cy]] of Object.entries(TILES)) {
+        for (const [dx, dy] of [[1, 0], [0, 1]]) {
+          const nb = at[(cx + dx) + "," + (cy + dy)];
+          if (!nb || opt.groups[nb] === opt.groups[code]) continue;
+          const x = ox + cx * (cw + gap), y = cy * (ch + gap);
+          const seg = dx ? { x1: x + cw + gap / 2, x2: x + cw + gap / 2, y1: y - 1, y2: y + ch + 1 } : { x1: x - 1, x2: x + cw + 1, y1: y + ch + gap / 2, y2: y + ch + gap / 2 };
+          el("line", { ...seg, stroke: "var(--text-primary)", "stroke-width": 3, "stroke-linecap": "round", "pointer-events": "none" }, svg);
+        }
+      }
     }
   }
   const provinceName = code => (TILES[code] ? TILES[code][2] : code);

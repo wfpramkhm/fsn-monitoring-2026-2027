@@ -1,11 +1,10 @@
 /* Cambodia Household Food Security Monitor
-   Reads window.FSN_DATA (data/fsn_data.js) and window.FSN_GEO (data/boundaries.js).
+   Reads window.FSN_DATA (data/fsn_data.js) and window.FSN_MON (data/monitor_data.js).
    No external libraries: works from a local folder and on GitHub Pages. */
 (function () {
   "use strict";
   const F = window.FSN;
   const D = window.FSN_DATA;
-  const GEO = window.FSN_GEO || null;
   const NS = "http://www.w3.org/2000/svg";
   const $ = id => document.getElementById(id);
   if (!D || !D.rounds || !D.rounds.length) {
@@ -21,15 +20,30 @@
   const ZONES = D.zones;
   const ZCOL = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)"];
   const Q = ["var(--q1)", "var(--q2)", "var(--q3)", "var(--q4)", "var(--q5)"];
-  const DIMS = ["Ecozone", "Province", "IDPoor", "Priority card", "Head of household", "Main livelihood"];
+  const DIMS = ["Ecozone", "IDPoor", "Priority card", "Head of household", "Main livelihood"];
   const IDX = new Map();                                 // r|m|dim|g -> row
   for (const v of D.values) IDX.set(`${v.r}|${v.m}|${v.dim}|${v.g}`, v);
   const get = (r, m, dim = "National", g = "Cambodia") => IDX.get(`${r}|${m}|${dim}|${g}`) || null;
   const groupsOf = (r, m, dim) => D.values.filter(v => v.r === r && v.m === m && v.dim === dim);
   const ctxOf = id => Object.keys(MEAS).filter(k => k.startsWith(id + "."));
   const ext = (m, r) => D.external.find(e => e.m === m && (e.r === r || !e.r)) || null;
+  // Indicators not measured by the survey (5.2a) come from Data (long) in the indicator template (window.FSN_MON):
+  // the national row of the round's issue month, or the latest issue before it.
+  const MON = window.FSN_MON || null;
+  const GEO = window.FSN_GEO || null;
+  // CSES baseline from cses_baseline.csv (data/baseline.js): national value and optional ecozone values
+  const BASE = window.FSN_BASE || {};
+  const baseOf = (id, zone) => { const b = BASE[id]; if (!b) return null; const x = zone ? (b.zones || {})[zone] : b; return x && x.v !== null && x.v !== undefined ? x : null; };
+  const baseLab = b => `${b.src}${b.prelim ? " (preliminary)" : ""}`;
+  function monRow(id, r) {
+    if (!MON) return null;
+    const iss = F.roundIssue(r);
+    const rows = MON.rows.filter(x => x.id === id && x.gt === "national" && x.i && (!iss || x.i <= iss)).sort((a, b) => (a.i < b.i ? -1 : 1));
+    return rows.length ? rows[rows.length - 1] : null;
+  }
+  const pctChg = v => (v === null || v === undefined ? "n/a" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "%");
 
-  const S = { round: D.rounds[D.rounds.length - 1], ind: "5.10a", dim: "Ecozone", zones: false, mapMode: GEO ? "geo" : "tile", matrix: "Ecozone" };
+  const S = { round: D.rounds[D.rounds.length - 1], ind: "5.10a", dim: "Ecozone", zones: false, matrix: "Ecozone", mapMode: GEO ? "geo" : "tile" };
   readHash();
 
   // ------------------------------------------------------------------ helpers
@@ -50,7 +64,7 @@
   const stColor = s => (s === null || s === undefined ? "var(--stc)" : `var(--st${s})`);
   const stInk = s => (s === null || s === undefined ? "#ffffff" : `var(--st${s}-ink)`);
   function pill(s, ind) {
-    if (ind && ind.external) return `<span class="pill na">Other source</span>`;
+    if (ind && ind.external && (s === null || s === undefined)) return `<span class="pill na">No value</span>`;
     if (ind && !ind.status) return `<span class="pill ctx">Context only</span>`;
     if (s === null || s === undefined) return `<span class="pill na">Not published</span>`;
     return `<span class="pill" style="background:${stColor(s)};color:${stInk(s)}"><span class="ic">${ST_ICON[s]}</span>${ST[s]}</span>`;
@@ -96,21 +110,18 @@
     for (const f of [1, 2, 2.5, 5, 10]) if (f * p >= raw - 1e-9) { step = f * p; break; }
     const out = []; for (let v = 0; v <= top + 1e-9; v += step) out.push(Math.round(v * 100) / 100); return out;
   }
-  const SHORT = { "5.1a": "Shock: drought, flood, pest", "5.14a": "Income decreased", "5.15a": "FIES 4+ (proxy)", "5.16a": "Food spending up a lot",
+  const SHORT = { "5.1a": "Shock: drought, flood, pest", "5.14a": "Income decreased", "5.15a": "FIES moderate or severe", "5.16a": "Food spending up a lot",
     "5.4a": "Poor + borderline FCS", "5.5a": "Low diversity", "5.6a": "Never vitamin A", "5.9a": "rCSI 19+", "5.10a": "LCS crisis + emergency", "5.17a": "Water access worse" };
   function mainValue(id, r) {
     const ind = IND[id];
     if (ind.external) {
-      const e = ext(id, r) || ext(id + ".official", r);
+      const mr = monRow(id, r);
+      if (mr) return { v: mr.v, st: mr.lvl, mon: mr };
+      const e = ext(id, r);
       return e ? { v: e.v, st: null, ext: e } : null;
     }
-    if (id === "5.15a") {                                  // official Rasch estimate replaces the proxy when supplied
-      const e = ext("5.15a.official", r);
-      const p = get(r, "5.15a");
-      if (e) return { v: e.v, st: statusOf(e.v, ind.edges), official: true, n: p ? p.n : null };
-    }
     const row = get(r, id);
-    return row ? { v: row.v, st: row.st, n: row.n, se: row.se, raised: row.raised } : null;
+    return row ? { v: row.v, st: row.st, n: row.n, se: row.se, raised: row.raised, official: !!row.of, src: row.of, proxy: !!row.proxy } : null;
   }
   function statusOf(v, edges) {
     if (v === null || v === undefined || !edges) return null;
@@ -149,10 +160,10 @@
 
   // ------------------------------------------------------------------ hero
   function renderHero() {
-    const stat = D.indicators.filter(d => d.status && !d.external);
+    const stat = D.indicators.filter(d => d.status);
     const counts = [0, 0, 0, 0, 0]; let na = 0;
     for (const d of stat) { const mv = mainValue(d.id, S.round); (mv && mv.st !== null && mv.st !== undefined) ? counts[mv.st]++ : na++; }
-    $("heroNote").textContent = `${stat.length} household indicators with status bands. Each block is one indicator, coloured by its national status.`;
+    $("heroNote").textContent = `${stat.length} household indicators with status bands (5.2a from the indicator template, the rest from the survey). Each block is one indicator, coloured by its national status.`;
     const mix = document.createElement("div"); mix.className = "mix";
     counts.forEach((c, s) => {
       if (!c) return;
@@ -169,7 +180,7 @@
     $("headline").textContent = b0.slice(0, 2).join(" ");
     const ranked = stat.map(d => ({ d, mv: mainValue(d.id, S.round) })).filter(x => x.mv && x.mv.st !== null)
       .sort((a, b) => b.mv.st - a.mv.st || b.mv.v - a.mv.v).slice(0, 4);
-    $("topList").innerHTML = ranked.map(x => `<div class="toprow" tabindex="0" data-id="${x.d.id}"><span class="nm">${esc(shortName(x.d))}</span><span class="vl">${fmt(x.mv.v, x.d.id)}</span><span>${pill(x.mv.st)}</span><span class="delta">${x.d.id}</span></div>`).join("");
+    $("topList").innerHTML = ranked.map(x => `<div class="toprow" tabindex="0" data-id="${x.d.id}"><span class="nm">${esc(shortName(x.d))}</span><span class="vl">${x.d.external ? pctChg(x.mv.v) : fmt(x.mv.v, x.d.id)}</span><span>${pill(x.mv.st)}</span><span class="delta">${x.d.id}</span></div>`).join("");
     $("topList").querySelectorAll(".toprow").forEach(n => { n.onclick = () => select(n.dataset.id); n.onkeydown = e => { if (e.key === "Enter") select(n.dataset.id); }; });
 
     const hot = [];
@@ -196,12 +207,12 @@
         const row = document.createElement("div");
         row.className = "row" + (d.id === S.ind ? " active" : ""); row.tabIndex = 0;
         row.setAttribute("role", "button"); row.setAttribute("aria-label", `${d.id} ${d.name}`);
-        const val = mv && mv.v !== null ? fmt(mv.v, d.id) : "n/a";
-        const proxy = d.id === "5.15a" && !(mv && mv.official) ? `<span class="delta" title="Raw score 4 or more. Not the FAO Rasch estimate.">proxy</span>` : "";
+        const val = mv && mv.v !== null ? (d.external ? pctChg(mv.v) : fmt(mv.v, d.id)) : "n/a";
+        const proxy = d.id === "5.15a" && mv && mv.proxy ? `<span class="delta" title="Raw score 4 or more of 8. Not the FAO Rasch estimate: enter it in fies_rasch.csv.">proxy</span>` : "";
         row.innerHTML = `<div><div class="id">${d.id}</div><div class="nm">${esc(shortName(d))}</div></div>` +
           `<div class="rt"><div class="vl">${val}</div>${proxy}</div>` +
           `<div class="sub">${pill(mv ? mv.st : null, d)}<span class="spark"></span></div>` +
-          `<div class="sub" style="justify-content:flex-start">${d.external ? `<span class="delta">${mv ? esc(mv.ext.label || "") : "Awaiting data"}</span>` : deltaHtml(d.id, S.round)}</div>`;
+          `<div class="sub" style="justify-content:flex-start">${d.external ? `<span class="delta">${mv && mv.mon ? esc(`Data (long), ${F.issueLabel(mv.mon.i)} issue`) : mv && mv.ext ? esc(mv.ext.label || "") : "Awaiting data"}</span>` : deltaHtml(d.id, S.round)}</div>`;
         if (!d.external) sparkline(row.querySelector(".spark"), d.id);
         row.onclick = () => select(d.id);
         row.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(d.id); } };
@@ -230,12 +241,20 @@
   }
   function renderDetail() {
     const d = IND[S.ind], mv = mainValue(d.id, S.round);
-    const big = mv && mv.v !== null ? (d.external ? mv.v.toFixed(1) : fmt(mv.v, d.id)) : "n/a";
+    $("showZones").parentElement.style.display = d.external ? "none" : "";
+    $("dimSel").style.display = d.external ? "none" : "";
+    const big = mv && mv.v !== null ? (d.external ? pctChg(mv.v) : fmt(mv.v, d.id)) : "n/a";
     const sub = [];
+    if (mv && mv.mon) {
+      sub.push(mv.mon.val ? String(mv.mon.val) : "");
+      sub.push(`Data (long), ${F.issueLabel(mv.mon.i)} issue${mv.mon.per ? ", data " + mv.mon.per : ""}`);
+      if (mv.mon.sim) sub.push("simulated placeholder");
+    }
     if (mv && mv.n) sub.push(`n = ${mv.n.toLocaleString()}`);
     if (mv && mv.se) sub.push(`95% CI ${Math.max(0, mv.v - 1.96 * mv.se).toFixed(1)} to ${(mv.v + 1.96 * mv.se).toFixed(1)}`);
     if (mv && mv.raised) sub.push("raised to Alert: poor FCS alone is 5% or more");
-    if (d.id === "5.15a" && !(mv && mv.official)) sub.push("proxy: raw score 4 or more, replace with the FAO Rasch estimate when available");
+    if (d.id === "5.15a" && mv && mv.proxy) sub.push("proxy: raw score 4 or more of 8; enter the FAO Rasch estimate in fies_rasch.csv");
+    if (d.id === "5.15a" && mv && mv.official) sub.push(`official estimate: ${mv.src}`);
     $("detailHead").innerHTML = `<div><div class="eyebrow">${d.id}, ${esc(d.theme)}</div><div class="ttl">${esc(d.name)}</div><div class="sm">${esc(d.unit || "")}${d.comparator ? ", compared by " + esc(d.comparator.toLowerCase()) : ""}</div></div>` +
       `<div><div class="big">${big}</div><div style="text-align:right;margin-top:6px">${pill(mv ? mv.st : null, d)}</div><div class="sm" style="text-align:right;margin-top:4px">${sub.map(esc).join("<br>")}</div></div>`;
     renderGauge(d, mv);
@@ -250,11 +269,14 @@
   function renderGauge(d, mv) {
     const host = $("gauge"); host.innerHTML = "";
     if (d.external || !d.status) {
-      host.innerHTML = `<p class="note" style="margin-top:14px">${d.external ? "This indicator comes from market and wage data, not the household survey." : "Context indicator: reported without a status band (team decision, 14 Oct 2026)."}</p>`;
+      const mr = d.external ? monRow(d.id, S.round) : null;
+      host.innerHTML = `<p class="note" style="margin-top:14px">${d.external
+        ? `Not measured by the household survey: value and status come from Data (long) in the indicator template${mr ? ` (${esc(F.issueLabel(mr.i))} issue, status <b>${esc(mr.lab || "n/a")}</b>${mr.why ? ": " + esc(mr.why) : ""})` : ", no row yet for this issue"}. Bands: ${ST.map(s => `${s}: ${esc(d[s] || "")}`).join("; ")}.`
+        : "Context indicator: reported without a status band (team decision, 14 Oct 2026)."}</p>`;
       return;
     }
     const W = host.clientWidth || 420, H = 74, pad = 8;
-    const e = d.edges, base = D.baseline[d.id], prev = prevRound(S.round) ? get(prevRound(S.round), d.id) : null;
+    const e = d.edges, base = baseOf(d.id), prev = prevRound(S.round) ? get(prevRound(S.round), d.id) : null;
     const top = Math.max(e[3] * 1.3, mv && mv.v ? mv.v * 1.12 : 0, base ? base.v * 1.1 : 0);
     const x = v => pad + ((W - 2 * pad) * Math.min(v, top)) / top;
     const svg = el("svg", { width: W, height: H, role: "img", "aria-label": `Status scale for ${d.id}` }, host);
@@ -267,7 +289,7 @@
     }
     if (base) {
       el("line", { x1: x(base.v), x2: x(base.v), y1: 22, y2: 44, stroke: "var(--text-primary)", "stroke-width": 1.5, "stroke-dasharray": "2 2" }, svg);
-      const t = el("text", { x: x(base.v) + 4, y: 20, style: "font-size:10px" }, svg); t.textContent = `CSES 2025: ${base.v}%`;
+      const t = el("text", { x: x(base.v) + 4, y: 20, style: "font-size:10px" }, svg); t.textContent = `${base.src}: ${fmt(base.v, d.id)}`;
     }
     if (prev && prev.v !== null) el("circle", { cx: x(prev.v), cy: 33, r: 5, fill: "none", stroke: "var(--text-primary)", "stroke-width": 1.5 }, svg);
     if (mv && mv.v !== null) {
@@ -278,7 +300,7 @@
       el("line", { x1: cx, x2: cx, y1: 18, y2: 44, stroke: "var(--text-primary)", "stroke-width": 2 }, svg);
     }
     const note = document.createElement("p"); note.className = "note";
-    note.innerHTML = `▼ this round${prev && prev.v !== null ? ", ○ previous round" : ""}${base ? ", dashed line = CSES 2025 baseline (preliminary)" : ""}.`;
+    note.innerHTML = `▼ this round${prev && prev.v !== null ? ", ○ previous round" : ""}${base ? `, dashed line = ${esc(baseLab(base))} baseline` : ""}.`;
     host.appendChild(note);
   }
 
@@ -286,17 +308,23 @@
     const host = $("context");
     const ids = ctxOf(d.id);
     if (d.external) {
+      const mr = monRow(d.id, S.round);
+      if (mr) {
+        const items = [["Value", mr.val], ["Reference period", mr.per], ["Detail", mr.cmp], ["Data status", mr.st], ["Note", mr.note]].filter(x => x[1]);
+        host.innerHTML = items.map(x => `<div class="ctxrow"><span>${esc(x[0])}</span><span></span><span class="bl" style="grid-column:span 2">${esc(x[1])}</span></div>`).join("");
+        return;
+      }
       const e = ext(d.id, S.round);
       host.innerHTML = e ? `<div class="ctxrow"><span>${esc(e.label || d.name)}</span><span></span><span class="v">${e.v}</span><span class="bl">${esc(e.note || "")}</span></div>`
-        : `<p class="note">No value yet. Add a row to <code>data/external_indicators.csv</code>: <code>5.2a,${S.round},value,label,note</code>.</p>`;
+        : `<p class="note">No value yet. Add the ${esc(d.id)} row for this issue to Data (long) in the indicator template and rerun.</p>`;
       return;
     }
     if (!ids.length) { host.innerHTML = `<p class="note">No related measures.</p>`; return; }
     host.innerHTML = ids.map(m => {
-      const r = get(S.round, m), t = MEAS[m].type, b = D.baseline[m];
+      const r = get(S.round, m), t = MEAS[m].type, b = baseOf(m);
       const v = r ? r.v : null, w = t === "pct" && v !== null ? Math.min(100, v) : 0;
       return `<div class="ctxrow"><span>${esc(MEAS[m].label)}</span><div class="bar">${t === "pct" ? `<div style="width:${w}%"></div>` : ""}</div><span class="v">${fmt(v, m)}</span>` +
-        (b ? `<span class="bl">CSES 2025 baseline: ${b.v}%</span>` : "") + `</div>`;
+        (b ? `<span class="bl">${esc(baseLab(b))} baseline: ${fmt(b.v, m)}</span>` : "") + `</div>`;
     }).join("");
   }
 
@@ -306,7 +334,9 @@
       ["Decision matrix stage", d.stage], ["Hotspot flag", d.hotspot], ["Notes", d.notes]].filter(r => r[1]);
     let extra = "";
     if (d.id === "5.4a") extra = `<dt>This dashboard</dt><dd>Uses Cambodia cut-offs ${D.settings.fcs_cut[0]} and ${D.settings.fcs_cut[1]} (as in Data_Check.sps). The template asks the team to fix one set: results with 28/42 and 21/35 are shown under related measures.</dd>`;
-    if (d.id === "5.10a") extra = `<dt>This dashboard</dt><dd>Status uses LCS-EN. LCS-FS (coping to buy food) is shown under related measures.</dd>`;
+    if (d.id === "5.10a") extra = `<dt>This dashboard</dt><dd>Uses LCS-FS: a household counts only if it used the strategies to buy food (G03), as for CARI and IPC. Households that did not cope to buy food are counted as not coping. The template definition above also describes the essential-needs version (LCS-EN); the dashboard does not show it.</dd>`;
+    if (d.id === "5.1a") extra = `<dt>This dashboard</dt><dd>A household with two or three of these shocks is counted once, so 5.1a is smaller than the sum of the three shocks shown under related measures.</dd>`;
+    if (d.external) extra = `<dt>This dashboard</dt><dd>Value and status are read from Data (long) in the indicator template: the national row of the issue month this survey round belongs to (survey_rounds.csv), or the latest earlier issue.</dd>`;
     $("method").innerHTML = `<summary>Method and definition (from the indicator template)</summary><dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join("")}${extra}</dl>`;
   }
 
@@ -314,13 +344,25 @@
   function renderTrend(d) {
     const host = $("trend"); host.innerHTML = ""; $("trendLegend").innerHTML = "";
     $("trendTitle").textContent = `Trend across rounds`;
-    if (d.external) { host.innerHTML = `<p class="note">Trend appears once values are added for several months.</p>`; return; }
+    if (d.external) {
+      if (!MON) { host.innerHTML = `<p class="note">Indicator template data not loaded.</p>`; return; }
+      $("trendTitle").textContent = "By issue (Data (long), indicator template)";
+      const iss = MON.issues, rows = iss.map(i => MON.rows.find(x => x.id === d.id && x.gt === "national" && x.i === i) || null);
+      const mi = (MON.indicators || []).find(x => x.id === d.id) || {};
+      F.lineChart(host, { labels: iss.map(F.issueLabel), height: 230, aria: `${d.name} by issue`, zero: false,
+        fmt: v => pctChg(v),
+        series: [{ name: "% change", color: "var(--text-primary)", values: rows.map(x => (x ? x.v : null)), hollow: rows.map(x => x && x.sim), levels: rows.map(x => (x ? x.lvl : null)) }],
+        bands: mi.edges ? { edges: mi.edges } : null,
+        tipTitle: k => `${F.issueLabel(iss[k])} issue${rows[k] && rows[k].per ? ", data " + rows[k].per : ""}` });
+      $("trendLegend").innerHTML = `<span>Hollow points are simulated placeholders in the template.</span>`;
+      return;
+    }
     const W = host.clientWidth || 600, H = 250, m = { t: 12, r: 16, b: 26, l: 44 };
     const iw = W - m.l - m.r, ih = H - m.t - m.b, R = D.rounds;
     const nat = R.map(r => get(r, d.id));
     const zs = S.zones ? ZONES.map((z, j) => ({ z, c: ZCOL[j], v: R.map(r => { const x = get(r, d.id, "Ecozone", z); return x ? x.v : null; }) })) : [];
     const all = [...nat.map(x => x && x.v !== null ? x.v + 1.96 * (x.se || 0) : 0), ...zs.flatMap(s => s.v.filter(v => v !== null))];
-    const base = D.baseline[d.id];
+    const base = baseOf(d.id);
     const ymax = nice(Math.max(...all, base ? base.v : 0, d.status ? d.edges[1] : 0) * 1.1);
     const x = i => m.l + (R.length === 1 ? iw / 2 : (i * iw) / (R.length - 1));
     const y = v => m.t + ih - (Math.min(v, ymax) / ymax) * ih;
@@ -343,7 +385,7 @@
     R.forEach((r, i) => { const t = el("text", { x: x(i), y: H - 6, "text-anchor": "middle" }, svg); t.textContent = F.roundLabel(r); });
     if (base) {
       el("line", { x1: m.l, x2: W - m.r, y1: y(base.v), y2: y(base.v), stroke: "var(--text-primary)", "stroke-dasharray": "3 3", "stroke-width": 1 }, svg);
-      const t = el("text", { x: m.l + 6, y: y(base.v) - 5, style: "fill:var(--text-primary);font-size:10.5px" }, svg); t.textContent = `CSES 2025 baseline ${base.v}%`;
+      const t = el("text", { x: m.l + 6, y: y(base.v) - 5, style: "fill:var(--text-primary);font-size:10.5px" }, svg); t.textContent = `${baseLab(base)} baseline ${fmt(base.v, d.id)}`;
     }
     // CI ribbon
     const pts = nat.map((p, i) => p && p.v !== null ? { i, v: p.v, se: p.se || 0 } : null).filter(Boolean);
@@ -392,7 +434,9 @@
     const rows = groupsOf(S.round, d.id, S.dim);
     const shown = rows.filter(r => r.v !== null).sort((a, b) => b.v - a.v);
     const hidden = rows.filter(r => r.v === null);
-    $("dimNote").textContent = `Dot = share of households, line = 95% confidence interval, dashed line = Cambodia.` +
+    const anyZb = S.dim === "Ecozone" && ZONES.some(z => baseOf(d.id, z));
+    const mixed = shown.some(r => r.proxy) && (shown.some(r => r.of) || (nat && nat.of));
+    $("dimNote").textContent = `Dot = share of households, line = 95% confidence interval, dashed line = Cambodia.` + (anyZb ? " Hollow diamond = CSES baseline for the ecozone." : "") + (mixed ? " Hollow dot = raw-score proxy (no FAO Rasch value entered for that group): not comparable with the official values." : "") +
       (hidden.length ? ` Not shown (fewer than ${D.settings.min_n} interviews): ${hidden.map(r => `${r.name} (${r.n})`).join(", ")}.` : "");
     if (!shown.length) { host.innerHTML = `<p class="note">No group has enough interviews.</p>`; return; }
     const nat = get(S.round, d.id);
@@ -409,89 +453,71 @@
     shown.forEach((r, i) => {
       const cy = i * rh + rh / 2 + 2;
       const lab = el("text", { x: lw - 10, y: cy + 4, "text-anchor": "end", style: "fill:var(--text-primary);font-size:12px" }, svg);
-      lab.textContent = r.name.length > 28 ? r.name.slice(0, 27) + "…" : r.name;
+      const nm = mixed && r.proxy ? r.name + " (proxy)" : r.name;
+      lab.textContent = nm.length > 28 ? nm.slice(0, 27) + "…" : nm;
       if (r.se) el("line", { x1: x(r.v - 1.96 * r.se), x2: x(r.v + 1.96 * r.se), y1: cy, y2: cy, stroke: "var(--text-secondary)", "stroke-width": 2, "stroke-linecap": "round" }, svg);
-      el("circle", { cx: x(r.v), cy, r: 6.5, fill: d.status ? stColor(r.st) : "var(--accent)", stroke: "var(--surface-1)", "stroke-width": 2 }, svg);
+      const zb = S.dim === "Ecozone" ? baseOf(d.id, r.g) : null;
+      if (zb) el("path", { d: `M${x(zb.v)},${cy - 6} L${x(zb.v) + 6},${cy} L${x(zb.v)},${cy + 6} L${x(zb.v) - 6},${cy} Z`, fill: "none", stroke: "var(--text-primary)", "stroke-width": 1.5 }, svg);
+      const dotFill = d.status ? stColor(r.st) : "var(--accent)";
+      el("circle", mixed && r.proxy ? { cx: x(r.v), cy, r: 5.5, fill: "var(--surface-1)", stroke: dotFill, "stroke-width": 2.5 } : { cx: x(r.v), cy, r: 6.5, fill: dotFill, stroke: "var(--surface-1)", "stroke-width": 2 }, svg);
       const t = el("text", { x: W - 4, y: cy + 4, "text-anchor": "end", class: "num", style: "fill:var(--text-primary);font-weight:600" }, svg); t.textContent = fmt(r.v, d.id);
       const hit = el("rect", { x: 0, y: cy - rh / 2, width: W, height: rh, fill: "transparent" }, svg);
       hit.onmousemove = ev => showTip(`<b>${esc(r.name)}</b><div class="r"><span>Value</span><span>${fmt(r.v, d.id)}</span></div>` +
         (r.se ? `<div class="r"><span>95% CI</span><span>${Math.max(0, r.v - 1.96 * r.se).toFixed(1)} to ${(r.v + 1.96 * r.se).toFixed(1)}</span></div>` : "") +
-        `<div class="r"><span>Interviews</span><span>${r.n}</span></div>` + (d.status ? `<div class="r"><span>Status</span><span>${r.st !== null ? ST[r.st] : "n/a"}</span></div>` : ""), ev);
+        `<div class="r"><span>Interviews</span><span>${r.n}</span></div>` + (d.status ? `<div class="r"><span>Status</span><span>${r.st !== null ? ST[r.st] : "n/a"}</span></div>` : "") +
+        (zb ? `<div class="r"><span>${esc(baseLab(zb))}</span><span>${fmt(zb.v, d.id)}</span></div>` : "") +
+        (r.of ? `<div class="r"><span>Estimate</span><span>${esc(r.of)}</span></div>` : r.proxy ? `<div class="r"><span>Estimate</span><span>raw-score proxy</span></div>` : ""), ev);
       hit.onmouseleave = hideTip;
     });
   }
 
-  // ------------------------------------------------------------------ map
-  const TILES = {
-    KH22: [1, 0, "Oddar Meanchey"], KH13: [2, 0, "Preah Vihear"], KH19: [3, 0, "Stung Treng"], KH16: [4, 0, "Ratanak Kiri"],
-    KH01: [0, 1, "Banteay Meanchey"], KH17: [1, 1, "Siem Reap"], KH06: [2, 1, "Kampong Thom"], KH10: [3, 1, "Kratie"], KH11: [4, 1, "Mondul Kiri"],
-    KH24: [0, 2, "Pailin"], KH02: [1, 2, "Battambang"], KH04: [2, 2, "Kampong Chhnang"], KH03: [3, 2, "Kampong Cham"], KH25: [4, 2, "Tboung Khmum"],
-    KH15: [1, 3, "Pursat"], KH05: [2, 3, "Kampong Speu"], KH12: [3, 3, "Phnom Penh"], KH14: [4, 3, "Prey Veng"], KH20: [5, 3, "Svay Rieng"],
-    KH09: [1, 4, "Koh Kong"], KH07: [2, 4, "Kampot"], KH08: [3, 4, "Kandal"], KH21: [3, 5, "Takeo"], KH18: [1, 5, "Preah Sihanouk"], KH23: [2, 5, "Kep"],
-  };
+  // ------------------------------------------------------------------ map (ecozone values)
+  // Provinces are coloured by their ecozone's result; each ecozone's value is written once, on one province.
+  const ZONE_LABEL_AT = { "Phnom Penh": "KH12", "Plain": "KH03", "Tonle Sap": "KH06", "Plateau/Mountain": "KH10", "Coastal": "KH07" };
   function renderMap(d) {
     const host = $("map"); host.innerHTML = "";
-    $("mapTitle").textContent = `By province, ${F.roundLabel(S.round, true)}`;
+    $("mapTitle").textContent = `By ecozone, ${F.roundLabel(S.round, true)}`;
     const seg = $("mapMode"); seg.innerHTML = "";
+    if (d.external) { $("mapLegend").innerHTML = ""; host.innerHTML = `<p class="note">National indicator only.</p>`; return; }
     if (GEO) for (const [k, lab] of [["geo", "Map"], ["tile", "Tile grid"]]) {
       const b = document.createElement("button"); b.type = "button"; b.textContent = lab; b.setAttribute("aria-pressed", S.mapMode === k);
       b.onclick = () => { S.mapMode = k; renderMap(IND[S.ind]); }; seg.appendChild(b);
     }
-    if (d.external) { $("mapLegend").innerHTML = ""; host.innerHTML = `<p class="note">National indicator only.</p>`; return; }
-    const rows = groupsOf(S.round, d.id, "Province"), by = Object.fromEntries(rows.map(r => [r.g, r]));
-    const vals = rows.filter(r => r.v !== null).map(r => r.v);
+    const zoneOf = (D.info[S.round] || {}).zone_of || {};
+    const zr = Object.fromEntries(groupsOf(S.round, d.id, "Ecozone").map(r => [r.g, r]));
+    const vals = Object.values(zr).filter(r => r.v !== null).map(r => r.v);
     const lo = Math.min(...vals), hi = Math.max(...vals);
     const qcls = v => Math.min(4, Math.floor(((v - lo) / ((hi - lo) || 1)) * 5));
     const fill = r => !r || r.v === null ? null : d.status ? stColor(r.st) : Q[qcls(r.v)];
     const ink = r => !r || r.v === null ? "var(--text-secondary)" : d.status ? stInk(r.st) : (qcls(r.v) >= 2 ? "#ffffff" : "#0b0b0b");
     const lg = d.status ? ST.map((s, i) => `<span><i class="box" style="background:${stColor(i)}"></i>${s}</span>`).join("")
       : [0, 1, 2, 3, 4].map(i => `<span><i class="box" style="background:${Q[i]}"></i>${fmt(lo + (hi - lo) * i / 5, d.id)} to ${fmt(lo + (hi - lo) * (i + 1) / 5, d.id)}</span>`).join("");
-    $("mapLegend").innerHTML = lg + `<span><i class="box" style="background:repeating-linear-gradient(45deg,var(--nodata) 0 3px,var(--hatch) 3px 4px)"></i>Not published (n &lt; ${D.settings.min_n})</span>`;
-    const W = host.clientWidth || 900;
-    const svg = el("svg", { width: W, role: "img", "aria-label": `${d.name} by province` }, host);
-    const defs = el("defs", {}, svg);
-    const pat = el("pattern", { id: "hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
-    el("rect", { width: 6, height: 6, fill: "var(--nodata)" }, pat);
-    el("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: "var(--hatch)", "stroke-width": 1.5 }, pat);
-    const tipFor = (pc, nm, ev) => {
-      const r = by[pc];
-      showTip(r ? `<b>${esc(r.name)}</b>` + (r.v !== null ? `<div class="r"><span>Value</span><span>${fmt(r.v, d.id)}</span></div>` + (d.status ? `<div class="r"><span>Status</span><span>${r.st !== null ? ST[r.st] : ""}</span></div>` : "") : `<div>Not published: ${r.n} interviews (fewer than ${D.settings.min_n})</div>`) + `<div class="r"><span>Interviews</span><span>${r.n}</span></div>`
-        : `<b>${esc(nm || pc)}</b>No interviews`, ev);
-    };
-    if (S.mapMode === "geo" && GEO) {
-      const feats = GEO.features || [], kx = Math.cos(12.5 * Math.PI / 180);
-      const pcOf = f => { for (const v of Object.values(f.properties || {})) { const mm = String(v).match(/^KH\d{2}$/); if (mm) return mm[0]; } return null; };
-      const polys = f => !f.geometry ? [] : f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [];
-      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-      feats.forEach(f => polys(f).forEach(p => p.forEach(ring => ring.forEach(([a, b]) => { x0 = Math.min(x0, a * kx); x1 = Math.max(x1, a * kx); y0 = Math.min(y0, -b); y1 = Math.max(y1, -b); }))));
-      const Wm = Math.min(W, 760), s = (Wm - 8) / (x1 - x0), H = (y1 - y0) * s + 8, ox = (W - Wm) / 2;
-      svg.setAttribute("height", H);
-      feats.forEach(f => {
-        const pc = pcOf(f), r = by[pc]; let path = "";
-        polys(f).forEach(p => p.forEach(ring => { path += ring.map(([a, b], i) => (i ? "L" : "M") + (ox + (a * kx - x0) * s + 4).toFixed(1) + "," + ((-b - y0) * s + 4).toFixed(1)).join("") + "Z"; }));
-        const g = el("g", { tabindex: 0 }, svg);
-        el("path", { d: path, fill: fill(r) || "url(#hatch)", stroke: "var(--surface-1)", "stroke-width": 1, "fill-rule": "evenodd" }, g);
-        g.onmousemove = ev => tipFor(pc, f.properties && (f.properties.ADM1_EN || f.properties.name), ev); g.onmouseleave = hideTip;
-      });
-      return;
+    // colours = status only; ecozone values as plain text (no swatches, so they are not read as zone colours)
+    $("mapLegend").innerHTML = lg + `<span><i style="display:inline-block;width:18px;height:0;border-top:2.5px solid var(--text-primary);vertical-align:middle;margin-right:6px"></i>Ecozone border</span>` +
+      `<span style="flex-basis:100%;height:0"></span><span class="note" style="margin:0">Ecozone values: ` +
+      ZONES.map(z => { const r = zr[z]; return `${esc(z)} <b>${r && r.v !== null ? fmt(r.v, d.id) : "n/a"}</b>${d.status && r && r.st !== null && r.st !== undefined ? ` (${ST[r.st]})` : ""}`; }).join(" · ") + `</span>`;
+    const cells = {};
+    for (const [pc, t] of Object.entries(F.TILES)) {
+      const z = zoneOf[pc], r = z ? zr[z] : null;
+      const tip = `<b>${esc(z || t[2])}</b>` + (z ? `<div class="r"><span>Province</span><span>${esc(t[2])}</span></div>` : "") +
+        (r ? (r.v !== null ? `<div class="r"><span>Value</span><span>${fmt(r.v, d.id)}</span></div>` +
+          (r.se ? `<div class="r"><span>95% CI</span><span>${Math.max(0, r.v - 1.96 * r.se).toFixed(1)} to ${(r.v + 1.96 * r.se).toFixed(1)}</span></div>` : "") +
+          (d.status ? `<div class="r"><span>Status</span><span>${r.st !== null ? ST[r.st] : ""}</span></div>` : "") : `<div>Not published</div>`) +
+          `<div class="r"><span>Interviews</span><span>${r.n}</span></div>` + (r.proxy ? `<div class="r"><span>Estimate</span><span>raw-score proxy</span></div>` : r.of ? `<div class="r"><span>Estimate</span><span>${esc(r.of)}</span></div>` : "") : `<div>No interviews</div>`) +
+        (z && baseOf(d.id, z) ? `<div class="r"><span>${esc(baseLab(baseOf(d.id, z)))}</span><span>${fmt(baseOf(d.id, z).v, d.id)}</span></div>` : "");
+      const lab = z && ZONE_LABEL_AT[z] === pc && r && r.v !== null ? fmt(r.v, d.id) : "";
+      cells[pc] = { fill: fill(r), ink: ink(r), label: lab, tip };
     }
-    const cols = 6, gap = 5, cw = Math.min(140, (W - gap * (cols - 1)) / cols), ch = Math.round(cw * 0.56), H = 6 * ch + 5 * gap;
-    svg.setAttribute("height", H);
-    const ox = (W - (cols * cw + (cols - 1) * gap)) / 2;
-    for (const [pc, [cx, cy, nm]] of Object.entries(TILES)) {
-      const r = by[pc], x = ox + cx * (cw + gap), y = cy * (ch + gap), g = el("g", { tabindex: 0 }, svg);
-      el("rect", { x, y, width: cw, height: ch, rx: 8, fill: fill(r) || "url(#hatch)" }, g);
-      const t1 = el("text", { x: x + 8, y: y + 16, style: `fill:${ink(r)};font-size:11px` }, g); t1.textContent = cw < 100 ? nm.replace("Kampong", "K.").replace("Banteay Meanchey", "B. Meanchey").replace("Oddar Meanchey", "O. Meanchey").replace("Preah Sihanouk", "Sihanouk") : nm;
-      const t2 = el("text", { x: x + 8, y: y + ch - 9, class: "num", style: `fill:${ink(r)};font-size:${cw < 100 ? 13 : 15}px;font-weight:700` }, g);
-      t2.textContent = r ? (r.v !== null ? fmt(r.v, d.id) : `n=${r.n}`) : "";
-      g.onmousemove = ev => tipFor(pc, nm, ev); g.onmouseleave = hideTip;
-    }
+    F.provinceMap(host, cells, { mode: GEO ? S.mapMode : "tile", aria: `${d.name} by ecozone`, maxWidth: 820, zoneBorders: true, groups: zoneOf });
+    const note = document.createElement("p"); note.className = "note";
+    note.textContent = "Each province is coloured by its ecozone's result (the survey is not large enough for province results). Hover for the ecozone's value, confidence interval and interviews.";
+    host.appendChild(note);
   }
 
   // ------------------------------------------------------------------ matrix
   function renderMatrix() {
     const seg = $("matrixMode"); seg.innerHTML = "";
-    for (const k of ["Ecozone", "Province", "IDPoor", "Head of household"]) {
+    for (const k of ["Ecozone", "IDPoor", "Head of household"]) {
       const b = document.createElement("button"); b.type = "button"; b.textContent = k; b.setAttribute("aria-pressed", S.matrix === k);
       b.onclick = () => { S.matrix = k; renderMatrix(); }; seg.appendChild(b);
     }
@@ -520,11 +546,11 @@
     p.push(`In round ${r} (${F.issueLabel(F.roundIssue(r))} issue; interviews ${i.dates || ""}), ${(i.n || 0).toLocaleString()} households were interviewed by phone. ` +
       (sev.length ? `${sev.length} of ${stat.length} household indicators are at Alert or worse nationally.` : `No household indicator is at Alert or worse nationally.`));
     for (const x of sev) {
-      const c = change(x.d.id, r), b = D.baseline[x.d.id];
+      const c = change(x.d.id, r), b = baseOf(x.d.id);
       let s = `${MEAS[x.d.id].label}: ${fmt(x.mv.v, x.d.id)} of households (${ST[x.mv.st]})`;
-      if (b) s += `, against ${b.v}% in the CSES 2025 baseline`;
+      if (b) s += `, against ${fmt(b.v, x.d.id)} in the ${baseLab(b)} baseline`;
       if (c) s += c.sig ? `, ${c.d > 0 ? "up" : "down"} ${Math.abs(c.d).toFixed(1)} points since ${c.prev}` : `, no significant change since ${c.prev}`;
-      if (x.d.id === "5.15a" && !x.mv.official) s += " (proxy from the raw FIES score; the FAO Rasch estimate is pending)";
+      if (x.d.id === "5.15a") s += x.mv.official ? ` (FAO Rasch method, ${x.mv.src})` : " (proxy from the raw FIES score; the FAO Rasch estimate is pending)";
       p.push(s + ".");
     }
     const hot = ZONES.filter(z => ["5.4a", "5.9a"].some(id => { const g = get(r, id, "Ecozone", z); return g && g.st !== null && g.st >= 2; }));
@@ -555,15 +581,10 @@
   function flash(b, t) { const o = b.textContent; b.textContent = t; setTimeout(() => (b.textContent = o), 1400); }
 
   function renderExternal() {
-    const items = [
-      { id: "5.2a", lab: IND["5.2a"] ? IND["5.2a"].name : "Wage-to-food index" },
-      { id: "5.15a.official", lab: "FIES moderate or severe, FAO Rasch method (replaces the proxy)" },
-    ];
-    $("external").innerHTML = items.map(it => {
-      const e = ext(it.id, S.round);
-      return `<div class="ext"><span class="nm"><b>${it.id.split(".").slice(0, 2).join(".")}</b> ${esc(it.lab)}</span><span class="vl">${e ? e.v : `<span class="pill na">Awaiting data</span>`}</span>` +
-        `<span class="sm">${e ? esc(e.note || "") : (it.id === "5.2a" ? "Source: WFP mVAM basket and MAFF AMO unskilled wage. Status on the fall vs the same month last year." : "Run the FAO FIES app or RM.weights on Section H and enter the prevalence.")}</span></div>`;
-    }).join("");
+    const zs = ["Cambodia", ...ZONES].map(z => ({ z, r: z === "Cambodia" ? get(S.round, "5.15a") : get(S.round, "5.15a", "Ecozone", z) }));
+    const done = zs.filter(x => x.r && x.r.of);
+    $("external").innerHTML = `<div class="ext"><span class="nm"><b>5.15a</b> FIES, FAO Rasch method</span><span class="vl">${done.length ? `${done.length} of 6 areas` : `<span class="pill na">Not entered</span>`}</span>` +
+      `<span class="sm">${done.length ? "Entered for: " + done.map(x => esc(x.z)).join(", ") + ". Other areas show the raw-score proxy." : `Round ${esc(S.round)} shows the raw-score proxy (4 or more of 8 = moderate or severe). Run the FAO FIES app or RM.weights on Section H, put the prevalence in fies_rasch.csv, then rerun the pipeline.`}</span></div>`;
   }
   function renderQC() {
     const rows = D.qc.filter(q => q.Round === S.round);
@@ -575,7 +596,7 @@
 
   function renderFoot() {
     $("foot").innerHTML = `Source: WFP and FAO Joint FSN Risk Monitoring, household phone survey, Cambodia. Indicator definitions and status bands: Joint FSN Indicators and Data Template, Section 5. ` +
-      `Confidence intervals use a design effect of ${D.settings.deff}. Groups with fewer than ${D.settings.min_n} interviews are not published. CSES 2025 baselines are preliminary. ` +
+      `Confidence intervals use a design effect of ${D.settings.deff}. Groups with fewer than ${D.settings.min_n} interviews are not published. ${Object.keys(BASE).length ? `Baselines from cses_baseline.csv${Object.values(BASE).some(b => b.prelim) ? " (some preliminary)" : ""}. ` : ""}` +
       `This page is rebuilt by fsn_pipeline.py each round. Link to the current view: copy the address bar (it keeps the round, indicator and breakdown).`;
   }
 
