@@ -3,6 +3,8 @@
 Interactive dashboard of the Joint FSN Risk Monitoring, Cambodia. Static site: no server, no build step, no external libraries.
 Open `index.html` locally or publish with GitHub Pages.
 
+https://wfpramkhm.github.io/fsn-monitoring-2026-2027/
+
 ## Pages
 | Page | Content | Data |
 |---|---|---|
