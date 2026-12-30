@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Households, Cambodia Food Security Monitor</title>
 <meta name="description" content="Joint FSN Risk Monitoring, Section 5 household indicators, Cambodia">
-<link rel="stylesheet" href="assets/style.css?v=20261210181438">
+<link rel="stylesheet" href="assets/style.css?v=20261224112856">
 </head>
 <body>
 <div class="viz-root">
@@ -45,6 +45,16 @@
 
     <section class="board" id="board" aria-label="Indicator status board"></section>
 
+    <section class="card" id="matrixCard">
+      <div class="chart-head">
+        <h2 id="matrixTitle">Decision matrix</h2>
+        <div class="mx-tools"><div class="seg" id="colOrder" aria-label="Indicator order"></div><div class="seg" id="matrixMode" aria-label="Rows"></div></div>
+      </div>
+      <p class="note">Click a cell to open that indicator below, broken down the same way. Click a column heading to sort the rows (highest first, again for lowest, again to reset). "Most severe first" orders the indicators by their national status.</p>
+      <div class="scroll" id="matrix"></div>
+    </section>
+
+
     <section class="card detail" id="detail" aria-live="polite">
       <div class="detail-head" id="detailHead"></div>
       <div class="detail-grid">
@@ -71,21 +81,12 @@
       </div>
       <div class="map-wrap">
         <div class="chart-head">
-          <h3 id="mapTitle">By ecozone</h3>
+          <h3 id="mapTitle">By province</h3>
           <div class="seg" id="mapMode"></div>
         </div>
         <div class="legend" id="mapLegend"></div>
         <div id="map"></div>
       </div>
-    </section>
-
-    <section class="card">
-      <div class="chart-head">
-        <h2>Decision matrix: status by ecozone</h2>
-        <div class="seg" id="matrixMode"></div>
-      </div>
-      <p class="note">Each cell is the share of households for that indicator and area. Colour is the status band from the indicator template. Click a cell to open the indicator.</p>
-      <div class="scroll" id="matrix"></div>
     </section>
 
     <section class="two">
@@ -98,8 +99,8 @@
         <div class="bulletin" id="bulletin"></div>
       </div>
       <div class="card">
-        <h2>Official FIES estimate</h2>
-        <p class="note">5.15a uses the FAO Rasch estimate from <code>fies_rasch.csv</code> when it is entered; otherwise the raw-score proxy.</p>
+        <h2>Indicators from other sources</h2>
+        <p class="note">Not measured by the household survey. Add values to <code>data/external_indicators.csv</code> and rerun the pipeline.</p>
         <div id="external"></div>
         <h2 style="margin-top:20px">Data quality this round</h2>
         <div id="qc"></div>
@@ -110,13 +111,12 @@
   </main>
   <div class="tip" id="tip" role="tooltip"></div>
 </div>
-<script src="data/fsn_data.js?v=20261210181438"></script>
-<script src="data/monitor_data.js?v=20261210181438"></script>
-<script src="data/boundaries.js?v=20261210181438"></script>
-<script src="data/settings.js?v=20261210181438"></script>
-<script src="data/baseline.js?v=20261210181438"></script>
-<script src="assets/common.js?v=20261210181438"></script>
+<script src="data/fsn_data.js?v=20261224112856"></script>
+<script src="data/monitor_data.js?v=20261224112856"></script>
+<script src="data/boundaries.js?v=20261224112856"></script>
+<script src="data/settings.js?v=20261224112856"></script>
+<script src="assets/common.js?v=20261224112856"></script>
 <script>FSN.page("5");</script>
-<script src="assets/households.js?v=20261210181438"></script>
+<script src="assets/households.js?v=20261224112856"></script>
 </body>
 </html>
