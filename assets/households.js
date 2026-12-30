@@ -13,6 +13,8 @@
     return;
   }
 
+  D.indicators = F.sortIndicators(D.indicators);   // order from indicator_order.csv
+
   // ------------------------------------------------------------------ lookups
   const ST = D.status;                                   // ["Normal","Watch","Alert","High","Very High"]
   const ST_ICON = ["✓", "!", "!!", "▲", "▲▲"];

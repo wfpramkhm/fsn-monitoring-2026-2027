@@ -6,6 +6,7 @@
   F.page("0");
   if (!M) { document.querySelector("main").innerHTML = "<div class='card'><h2>No monitoring data yet</h2><p class='note'>Run monitor.py with the Indicators and Data Template.</p></div>"; return; }
 
+  M.indicators = F.sortIndicators(M.indicators);   // order from indicator_order.csv
   const IND = Object.fromEntries(M.indicators.map(d => [d.id, d]));
   const IDX = new Map();
   for (const r of M.rows) IDX.set(`${r.i}|${r.id}|${r.gt}|${r.g}`, r);
@@ -40,7 +41,8 @@
       M.issues.forEach(i => sel.add(new Option(F.issueLabel(i) + " issue", i)));
       sel.onchange = () => { S.issue = sel.value; F.store.set("issue", S.issue); render(); };
       $("simChk").checked = S.sim;
-      $("simChk").onchange = e => { S.sim = e.target.checked; F.store.set("sim", S.sim); render(); };
+      $("simChk").onchange = e => { S.sim = e.target.checked; F.store.set(F.simKey(), S.sim); render(); };
+      if (((F.M && F.M.simMode) === "remove") || !(F.M && F.M.rows.some(r => r.sim))) $("simChk").closest("label").hidden = true;
       $("printBtn").onclick = () => print();
     }
     sel.value = S.issue;

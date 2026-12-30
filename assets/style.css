@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 /* Cambodia Household Food Security Monitor */
 .viz-root {
   color-scheme: light;
@@ -299,3 +300,32 @@ footer a { color: var(--accent); }
 .matrix td.cell.selcol { box-shadow: inset 0 0 0 2px rgba(255,255,255,.55); }
 .sorthint { font-size: 11px; color: var(--text-secondary); font-weight: 400; }
 .mx-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* map overlay layers */
+.viz-root { --ov-water: #2f86d6; --ov-road: #2b2b2b; --ov-school: #1d1d1d; --ov-health: #7b2cbf; }
+:root[data-theme="dark"] .viz-root { --ov-water: #5aa9e6; --ov-road: #e8e8e8; --ov-school: #f4f4f4; --ov-health: #c77dff; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { --ov-water: #5aa9e6; --ov-road: #e8e8e8; --ov-school: #f4f4f4; --ov-health: #c77dff; } }
+.layerbar { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; }
+.lchip { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; user-select: none; color: var(--text-secondary); }
+.lchip.on { color: var(--text-primary); border-color: var(--axis); background: var(--surface-1); }
+.lchip input { display: none; }
+.lsym { display: inline-block; width: 12px; height: 12px; }
+.lsym.water { background: var(--ov-water); border-radius: 3px; opacity: .8; }
+.lsym.road { height: 2px; background: var(--ov-road); }
+.lsym.school { width: 7px; height: 7px; border-radius: 50%; background: var(--ov-school); border: 1px solid var(--surface-1); }
+.lsym.health { width: 9px; height: 9px; background: linear-gradient(var(--ov-health), var(--ov-health)) center/3px 9px no-repeat, linear-gradient(var(--ov-health), var(--ov-health)) center/9px 3px no-repeat; }
+.lsym.other { width: 7px; height: 7px; background: var(--text-secondary); transform: rotate(45deg); }
+.lchip:not(.on) .lsym { opacity: .35; }
+.ov.water .ovfill { fill: var(--ov-water); fill-opacity: .7; stroke: var(--surface-1); stroke-width: .8; stroke-opacity: .9; }
+.ov.water .ovline { stroke: var(--ov-water); stroke-width: 1; opacity: .9; }
+.ov.road .ovline { stroke: var(--ov-road); stroke-width: 1.1; opacity: .85; stroke-linejoin: round; }
+.ov.other .ovline { stroke: var(--text-secondary); stroke-width: 1; }
+.ov.other .ovfill { fill: var(--text-secondary); opacity: .35; }
+.ov.school .pt { fill: var(--ov-c, var(--ov-school)); stroke: var(--surface-1); stroke-width: .6; }
+.ov.health .pt { fill: var(--ov-c, var(--ov-health)); stroke: var(--surface-1); stroke-width: .6; }
+.ov.other .pt { fill: var(--ov-c, var(--text-secondary)); stroke: var(--surface-1); stroke-width: .6; }
+.ov.road .ovline { stroke: var(--ov-c, var(--ov-road)); }
+.ov.water .ovfill { fill: var(--ov-c, var(--ov-water)); }
+svg.lsym { width: 13px; height: 13px; overflow: visible; background: none !important; border: 0 !important; border-radius: 0 !important; opacity: 1; }
+svg.lsym .pt { stroke-width: .8; }
+.ovpts .pt:hover { stroke: var(--accent); stroke-width: 2; }

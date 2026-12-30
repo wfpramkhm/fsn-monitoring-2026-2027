@@ -87,7 +87,14 @@
     const past = M.issues.filter(i => i <= cur);
     return past.length ? past[past.length - 1] : M.issues[M.issues.length - 1];
   }
-  const showSim = () => store.get("sim", true);
+  const simMode = () => (M && M.simMode) || "show";
+  const simKey = () => (simMode() === "hide" ? "simH" : "sim");
+  const showSim = () => simMode() === "remove" ? false : store.get(simKey(), simMode() !== "hide");
+  // hide the "Show simulated placeholders" box when nothing simulated is left
+  document.addEventListener("DOMContentLoaded", () => {
+    const c = document.getElementById("simChk");
+    if (c && M && (simMode() === "remove" || !M.rows.some(r => r.sim))) { const l = c.closest("label"); if (l) l.hidden = true; }
+  });
 
   // ---------------- scales
   function niceTicks(lo, hi, count) {
@@ -186,6 +193,70 @@
     KH15: [1, 3, "Pursat"], KH05: [2, 3, "Kampong Speu"], KH12: [3, 3, "Phnom Penh"], KH14: [4, 3, "Prey Veng"], KH20: [5, 3, "Svay Rieng"],
     KH09: [1, 4, "Koh Kong"], KH07: [2, 4, "Kampot"], KH08: [3, 4, "Kandal"], KH21: [3, 5, "Takeo"], KH18: [1, 5, "Preah Sihanouk"], KH23: [2, 5, "Kep"],
   };
+  // ---- point icons for overlay layers (icon column in layers.csv); s = full width in px
+  const ICONS = ["circle", "square", "diamond", "triangle", "cross", "star", "school", "hospital", "pin"];
+  function iconPath(icon, x, y, s) {
+    const h = s / 2, f = v => v.toFixed(1);
+    switch (icon) {
+      case "square": return `M${f(x - h)},${f(y - h)}h${f(s)}v${f(s)}h${f(-s)}z`;
+      case "diamond": return `M${f(x)},${f(y - h * 1.2)}L${f(x + h * 1.2)},${f(y)}L${f(x)},${f(y + h * 1.2)}L${f(x - h * 1.2)},${f(y)}z`;
+      case "triangle": return `M${f(x)},${f(y - h * 1.15)}L${f(x + h * 1.15)},${f(y + h * .85)}L${f(x - h * 1.15)},${f(y + h * .85)}z`;
+      case "cross": { const t = s / 3; return `M${f(x - t / 2)},${f(y - h)}h${f(t)}v${f(h - t / 2)}h${f(h - t / 2)}v${f(t)}h${f(-(h - t / 2))}v${f(h - t / 2)}h${f(-t)}v${f(-(h - t / 2))}h${f(-(h - t / 2))}v${f(-t)}h${f(h - t / 2)}z`; }
+      case "star": { let d = ""; for (let i = 0; i < 10; i++) { const r = i % 2 ? h * .45 : h * 1.15, a = -Math.PI / 2 + i * Math.PI / 5; d += (i ? "L" : "M") + f(x + r * Math.cos(a)) + "," + f(y + r * Math.sin(a)); } return d + "z"; }
+      case "school": // house with a door cut out
+        return `M${f(x - h)},${f(y + h)}V${f(y - h * .15)}L${f(x)},${f(y - h * 1.1)}L${f(x + h)},${f(y - h * .15)}V${f(y + h)}z` +
+               `M${f(x - h * .28)},${f(y + h)}V${f(y + h * .2)}h${f(h * .56)}V${f(y + h)}z`;
+      case "hospital": { // square with a cross cut out
+        const t = s * .22, a = s * .32;
+        return `M${f(x - h)},${f(y - h)}h${f(s)}v${f(s)}h${f(-s)}z` +
+               `M${f(x - t / 2)},${f(y - a)}v${f(a - t / 2)}h${f(-(a - t / 2))}v${f(t)}h${f(a - t / 2)}v${f(a - t / 2)}h${f(t)}v${f(-(a - t / 2))}h${f(a - t / 2)}v${f(-t)}h${f(-(a - t / 2))}v${f(-(a - t / 2))}z`; }
+      case "pin": return `M${f(x)},${f(y)}L${f(x - h * .8)},${f(y - h * 1.3)}A${f(h * .9)},${f(h * .9)} 0 1 1 ${f(x + h * .8)},${f(y - h * 1.3)}z`;
+      default: return `M${f(x - h)},${f(y)}a${f(h)},${f(h)} 0 1,0 ${f(s)},0a${f(h)},${f(h)} 0 1,0 ${f(-s)},0z`; // circle
+    }
+  }
+  const DEF_ICON = { school: "school", health: "hospital", other: "diamond" };
+  const DEF_SIZE = { school: 6, health: 7, other: 6 };
+  const layerIcon = l => (ICONS.includes(l.icon) ? l.icon : DEF_ICON[l.style] || "circle");
+
+  // ---- overlay layers (roads, water, schools, health facilities ...) from data/layers.js
+  function drawLayers(svg, P, LAY) {
+    const on = store.get("layers", {});
+    const order = { water: 0, other: 1, road: 2, school: 3, health: 4 };
+    const vis = LAY.filter(l => (on[l.id] !== undefined ? on[l.id] : l.show)).sort((a, b) => (order[a.style] ?? 1) - (order[b.style] ?? 1));
+    if (!vis.length) return;
+    const g = el("g", { class: "overlays" }, svg);
+    const path = rings => rings.map(r => r.map(([a, b], i) => { const [x, y] = P(a, b); return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join("")).join("");
+    for (const l of vis) {
+      const lg = el("g", { class: "ov " + l.style }, g);
+      if (l.color) lg.style.setProperty("--ov-c", l.color);
+      let lines = "", polys = "";
+      const pts = [];
+      for (const f of l.features) {
+        if (f.t === "LineString") lines += path([f.c]);
+        else if (f.t === "MultiLineString") lines += path(f.c);
+        else if (f.t === "Polygon") polys += path(f.c) + "Z";
+        else if (f.t === "MultiPolygon") f.c.forEach(p => { polys += path(p) + "Z"; });
+        else if (f.t === "Point") pts.push([f.c, f]);
+        else if (f.t === "MultiPoint") f.c.forEach(c => pts.push([c, f]));
+      }
+      if (polys) el("path", { d: polys, class: "ovfill", "fill-rule": "evenodd", "pointer-events": "none" }, lg);
+      if (lines) el("path", { d: lines, class: "ovline", fill: "none", "pointer-events": "none" }, lg);
+      if (pts.length) {
+        const pg = el("g", { class: "ovpts" }, lg);
+        for (const [c, f] of pts) {
+          const [x, y] = P(c[0], c[1]);
+          const m = el("path", { d: iconPath(layerIcon(l), x, y, l.size || DEF_SIZE[l.style] || 6), class: "pt", "fill-rule": "evenodd" }, pg);
+          m.dataset.n = f.n || ""; m.dataset.k = f.k || "";
+        }
+        pg.addEventListener("mousemove", ev => {
+          const t = ev.target; if (!t.dataset || t.dataset.n === undefined) return;
+          showTip(`<b>${esc(t.dataset.n || l.label)}</b><div>${esc(l.label)}${t.dataset.k ? ", " + esc(t.dataset.k) : ""}</div>`, ev);
+        });
+        pg.addEventListener("mouseleave", hideTip);
+      }
+    }
+  }
+
   // ---- label placement on real boundaries
   function ringArea(r) { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return Math.abs(a / 2); }
   function thin(r, max) { if (r.length <= max) return r; const k = Math.ceil(r.length / max), o = []; for (let i = 0; i < r.length; i += k) o.push(r[i]); return o; }
@@ -271,6 +342,24 @@
     opt = opt || {};
     host.innerHTML = "";
     const GEO = window.FSN_GEO || null;
+    const LAY = (window.FSN_LAYERS || []).filter(l => l.features && l.features.length);
+    const geoMode = !!GEO && opt.mode !== "tile";
+    if (geoMode && LAY.length && opt.layers !== false) {
+      const on = store.get("layers", {});
+      const bar = document.createElement("div"); bar.className = "layerbar";
+      LAY.forEach(l => {
+        const vis = on[l.id] !== undefined ? on[l.id] : l.show;
+        const lab = document.createElement("label"); lab.className = "lchip" + (vis ? " on" : "");
+        const isPt = l.features.some(f => f.t === "Point" || f.t === "MultiPoint");
+        const sym = isPt
+          ? `<svg class="lsym ov ${l.style}" viewBox="0 0 14 14"${l.color ? ` style="--ov-c:${esc(l.color)}"` : ""}><path class="pt" fill-rule="evenodd" d="${iconPath(layerIcon(l), 7, 7.5, 10)}"/></svg>`
+          : `<span class="lsym ${l.style}"${l.color ? ` style="background:${esc(l.color)}"` : ""}></span>`;
+        lab.innerHTML = `<input type="checkbox" ${vis ? "checked" : ""}>${sym}${esc(l.label)}`;
+        lab.querySelector("input").onchange = e => { const o = store.get("layers", {}); o[l.id] = e.target.checked; store.set("layers", o); provinceMap(host, cells, opt); };
+        bar.appendChild(lab);
+      });
+      host.appendChild(bar);
+    }
     const W = Math.min(host.clientWidth || 700, opt.maxWidth || 760);
     const svg = el("svg", { width: W, role: "img", "aria-label": opt.aria || "Map of provinces" }, host);
     svg.style.display = "block"; svg.style.margin = "0 auto";
@@ -305,6 +394,7 @@
         bind(g, code, f.properties && (f.properties.ADM1_EN || f.properties.name));
         if (opt.labels !== false && code) lab.push({ code, c, scr });
       });
+      if (opt.layers !== false) drawLayers(svg, P, LAY);
       placeLabels(svg, lab, W, H);
       return;
     }
@@ -352,6 +442,17 @@
     return lab ? (long ? `${r} (${lab})` : `${r} ${lab}`) : r;
   }
 
-  window.FSN = { roundIssue, roundLabel, M, LEVELS, ICON, $, el, esc, fmtNum, issueLabel, lvlColor, lvlInk, pill, showTip, hideTip, page, setActive,
-    store, defaultIssue, showSim, lineChart, provinceMap, provinceName, levelLegend, sparkline, niceTicks, TILES };
+  // display order from indicator_order.csv (data/settings.js); indicators not listed keep the template order, after the listed ones
+  function sortIndicators(list) {
+    const ord = (window.FSN_SET && window.FSN_SET.order) || [];
+    if (!ord.length) return list;
+    const pos = new Map(ord.map((id, i) => [id, i]));
+    return list.map((d, i) => ({ d, i })).sort((a, b) => {
+      const pa = pos.has(a.d.id) ? pos.get(a.d.id) : 1e6 + a.i, pb = pos.has(b.d.id) ? pos.get(b.d.id) : 1e6 + b.i;
+      return pa - pb;
+    }).map(x => x.d);
+  }
+
+  window.FSN = { roundIssue, roundLabel, sortIndicators, M, LEVELS, ICON, $, el, esc, fmtNum, issueLabel, lvlColor, lvlInk, pill, showTip, hideTip, page, setActive,
+    store, defaultIssue, showSim, simKey, lineChart, provinceMap, provinceName, levelLegend, sparkline, niceTicks, TILES };
 })();
