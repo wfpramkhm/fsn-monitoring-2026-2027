@@ -302,17 +302,9 @@
         const g = el("g", { tabindex: 0 }, svg);
         el("path", { d, fill: c && c.fill ? c.fill : `url(#${pid})`, stroke: "var(--surface-1)", "stroke-width": 0.9, "fill-rule": "evenodd" }, g);
         if (c && c.hatch) el("path", { d, fill: `url(#${pid})`, opacity: 0.55, "pointer-events": "none" }, g);
-        bind(g, code, (f.properties && (f.properties.ADM1_EN || f.properties.Adm1_Name || f.properties.name)) || (TILES[code] ? TILES[code][2] : code));
+        bind(g, code, f.properties && (f.properties.ADM1_EN || f.properties.name));
         if (opt.labels !== false && code) lab.push({ code, c, scr });
       });
-      if (opt.zoneBorders && GEO.zone_lines) {         // ecozone borders on top of the provinces
-        const zg = el("g", { "pointer-events": "none" }, svg);
-        for (const ln of GEO.zone_lines) {
-          const d = ln.map(([a, b], i) => { const [x, y] = P(a, b); return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join("");
-          el("path", { d, fill: "none", stroke: "var(--surface-1)", "stroke-width": 4.5, "stroke-linejoin": "round", "stroke-linecap": "round" }, zg);
-          el("path", { d, fill: "none", stroke: "var(--text-primary)", "stroke-width": 2.2, "stroke-linejoin": "round", "stroke-linecap": "round" }, zg);
-        }
-      }
       placeLabels(svg, lab, W, H);
       return;
     }
@@ -328,18 +320,6 @@
       const t1 = el("text", { x: x + 7, y: y + 15, style: `fill:${ink};font-size:${cw < 90 ? 9.5 : 10.5}px` }, g); t1.textContent = nmS;
       if (c && c.label) { const t2 = el("text", { x: x + 7, y: y + ch - 8, class: "num", style: `fill:${ink};font-size:${cw < 90 ? 12 : 14}px;font-weight:700` }, g); t2.textContent = c.label; }
       bind(g, code, nm);
-    }
-    if (opt.groups) {                                   // tile grid: dark bars between tiles of different ecozones
-      const at = {}; for (const [code, [cx, cy]] of Object.entries(TILES)) at[cx + "," + cy] = code;
-      for (const [code, [cx, cy]] of Object.entries(TILES)) {
-        for (const [dx, dy] of [[1, 0], [0, 1]]) {
-          const nb = at[(cx + dx) + "," + (cy + dy)];
-          if (!nb || opt.groups[nb] === opt.groups[code]) continue;
-          const x = ox + cx * (cw + gap), y = cy * (ch + gap);
-          const seg = dx ? { x1: x + cw + gap / 2, x2: x + cw + gap / 2, y1: y - 1, y2: y + ch + 1 } : { x1: x - 1, x2: x + cw + 1, y1: y + ch + gap / 2, y2: y + ch + gap / 2 };
-          el("line", { ...seg, stroke: "var(--text-primary)", "stroke-width": 3, "stroke-linecap": "round", "pointer-events": "none" }, svg);
-        }
-      }
     }
   }
   const provinceName = code => (TILES[code] ? TILES[code][2] : code);
